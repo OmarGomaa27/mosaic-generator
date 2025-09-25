@@ -151,4 +151,4 @@ app = gr.Interface(
         gr.Textbox(label="SSIM"),
         gr.Textbox(label="Elapsed Time")
     ],
-    title="Interactive Mos
+    title="Interactive Mos"
