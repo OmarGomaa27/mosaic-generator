@@ -144,10 +144,10 @@ app = gr.Interface(
         gr.Image(label="Original"),
         gr.Image(label="Mosaic with Grid"),
         gr.Image(label="Final Mosaic"),
+        gr.Image(label="Performance Chart"),
         gr.Textbox(label="MSE"),
         gr.Textbox(label="SSIM"),
-        gr.Textbox(label="Elapsed Time"),
-        gr.Image(label="Performance Chart")   # NEW OUTPUT
+        gr.Textbox(label="Elapsed Time")
     ],
     title="Interactive Mosaic Generator",
     description="Upload an image and see: original, grid overlay, mosaic built from tiles, performance metrics, elapsed time, and performance chart!"
