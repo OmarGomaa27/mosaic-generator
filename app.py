@@ -8,9 +8,9 @@ from skimage.metrics import structural_similarity as ssim  # for SSIM
 
 # --- Paths and defaults ---
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
-TILE_FOLDER = os.path.join(SCRIPT_DIR, "tiles")       # Folder with tiles
-GRID_DEFAULT = 16                                     # Default grid size
-PERF_IMAGE = os.path.join(SCRIPT_DIR, "performance_test.jpg")  # Image for performance analysis
+TILE_FOLDER = os.path.join(SCRIPT_DIR, "tiles")             # Folder with tiles
+GRID_DEFAULT = 16                                           # Default grid size
+PERF_IMAGE = os.path.join(SCRIPT_DIR, "images", "performance_test.jpg")  # Image for performance analysis
 
 # --- Load tiles once and convert to RGB ---
 tiles = []
@@ -134,4 +134,5 @@ app = gr.Interface(
 )
 
 if __name__ == "__main__":
-    app.launch()
+    # For Hugging Face, this ensures correct networking
+    app.launch(server_name="0.0.0.0", server_port=7860)
