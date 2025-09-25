@@ -35,7 +35,7 @@ tile_avgs = [avg_color(t) for t in tiles]
 # --- Mosaic generation function ---
 def generate_mosaic(image, grid_size=GRID_DEFAULT, show_grid=True):
     if image is None:
-        return None, None, None, "No image", "No image", "0 sec"
+        return None, None, None, "No image", "No image", "0 sec", None
 
     main_rgb = image.copy()
 
@@ -80,38 +80,58 @@ def generate_mosaic(image, grid_size=GRID_DEFAULT, show_grid=True):
         data_range=255
     )
 
-    return main_rgb, grid_rgb, mosaic, f"MSE: {mse_val:.2f}", f"SSIM: {ssim_val:.4f}", f"{elapsed_time:.3f} sec"
-
-# --- Performance analysis ---
-def analyze_performance(image_path):
-    image = cv2.imread(image_path)
-    if image is None:
-        print(f"⚠️ Could not load {image_path}. Skipping performance analysis.")
-        return
-    image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
-
+    # --- Generate performance chart inline ---
     grid_sizes = [16, 32, 64]
     times = []
-
-    print("Running performance analysis...")
     for gs in grid_sizes:
-        _, _, _, _, _, elapsed_time = generate_mosaic(image, grid_size=gs, show_grid=False)
-        elapsed = float(elapsed_time.split()[0])
-        times.append(elapsed)
-        print(f"Grid {gs}x{gs}: {elapsed:.3f} sec")
+        _, _, _, _, _, elapsed_time_gs, _ = generate_mosaic_nochart(image, grid_size=gs, show_grid=False)
+        elapsed_val = float(elapsed_time_gs.split()[0])
+        times.append(elapsed_val)
 
-    # Plot chart
     plt.figure()
     plt.plot(grid_sizes, times, marker='o', linestyle='-', color='blue')
     plt.xlabel("Grid Size")
     plt.ylabel("Processing Time (sec)")
     plt.title("Mosaic Generator Performance vs Grid Size")
     plt.grid(True)
-    plt.savefig("performance_chart.png")
-    print("Performance chart saved as performance_chart.png")
+    chart_path = os.path.join(SCRIPT_DIR, "performance_chart.png")
+    plt.savefig(chart_path)
+    plt.close()
 
-# Run performance analysis once at startup
-analyze_performance(PERF_IMAGE)
+    return main_rgb, grid_rgb, mosaic, f"MSE: {mse_val:.2f}", f"SSIM: {ssim_val:.4f}", f"{elapsed_time:.3f} sec", chart_path
+
+# Helper version without recursive charting
+def generate_mosaic_nochart(image, grid_size=GRID_DEFAULT, show_grid=True):
+    if image is None:
+        return None, None, None, "No image", "No image", "0 sec", None
+
+    main_rgb = image.copy()
+    h, w, _ = main_rgb.shape
+    h = (h // grid_size) * grid_size
+    w = (w // grid_size) * grid_size
+    main_rgb = cv2.resize(main_rgb, (w, h))
+
+    start_time = time.time()
+    resized_tiles = [cv2.resize(t, (grid_size, grid_size)) for t in tiles]
+    resized_avgs = [avg_color(t) for t in resized_tiles]
+
+    mosaic = main_rgb.copy()
+    for y in range(0, h, grid_size):
+        for x in range(0, w, grid_size):
+            square = main_rgb[y:y+grid_size, x:x+grid_size]
+            square_avg = avg_color(square)
+            distances = [np.linalg.norm(square_avg - t) for t in resized_avgs]
+            best_tile_idx = np.argmin(distances)
+            mosaic[y:y+grid_size, x:x+grid_size] = resized_tiles[best_tile_idx]
+
+    elapsed_time = time.time() - start_time
+    mse_val = np.mean((main_rgb.astype(np.float32) - mosaic.astype(np.float32)) ** 2)
+    ssim_val = ssim(
+        cv2.cvtColor(main_rgb, cv2.COLOR_RGB2GRAY),
+        cv2.cvtColor(mosaic, cv2.COLOR_RGB2GRAY),
+        data_range=255
+    )
+    return main_rgb, mosaic, mosaic, f"MSE: {mse_val:.2f}", f"SSIM: {ssim_val:.4f}", f"{elapsed_time:.3f} sec", None
 
 # --- Gradio Interface ---
 app = gr.Interface(
@@ -127,12 +147,12 @@ app = gr.Interface(
         gr.Image(label="Final Mosaic"),
         gr.Textbox(label="MSE"),
         gr.Textbox(label="SSIM"),
-        gr.Textbox(label="Elapsed Time")
+        gr.Textbox(label="Elapsed Time"),
+        gr.Image(label="Performance Chart")   # NEW OUTPUT
     ],
     title="Interactive Mosaic Generator",
     description="Upload an image and see: original, grid overlay, mosaic built from tiles, performance metrics, and elapsed time!"
 )
 
 if __name__ == "__main__":
-    # For Hugging Face, this ensures correct networking
     app.launch(server_name="0.0.0.0", server_port=7860)
