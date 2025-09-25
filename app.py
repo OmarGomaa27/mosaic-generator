@@ -32,6 +32,9 @@ def avg_color(img):
 
 tile_avgs = [avg_color(t) for t in tiles]
 
+# --- Global performance storage ---
+performance_data = {}
+
 # --- Mosaic generation function ---
 def generate_mosaic(image, grid_size=GRID_DEFAULT, show_grid=True):
     if image is None:
@@ -64,6 +67,9 @@ def generate_mosaic(image, grid_size=GRID_DEFAULT, show_grid=True):
 
     elapsed_time = time.time() - start_time
 
+    # Store performance data
+    performance_data[grid_size] = elapsed_time
+
     # Grid overlay
     grid_rgb = mosaic.copy()
     if show_grid:
@@ -80,16 +86,20 @@ def generate_mosaic(image, grid_size=GRID_DEFAULT, show_grid=True):
         data_range=255
     )
 
-    # Create runtime chart
+    # --- Create runtime chart across all runs ---
     plt.figure()
-    plt.bar([f"Grid {grid_size}"], [elapsed_time], color="blue")
+    plt.plot(sorted(performance_data.keys()), 
+             [performance_data[k] for k in sorted(performance_data.keys())],
+             marker='o', linestyle='-', color='blue')
+    plt.xlabel("Grid Size")
     plt.ylabel("Time (sec)")
     plt.title("Runtime Performance")
+    plt.grid(True)
     chart_path = "runtime_chart.png"
     plt.savefig(chart_path)
     plt.close()
 
-    # Load chart as numpy for Gradio display
+    # Load chart as numpy
     chart_img = cv2.imread(chart_path)
     chart_img = cv2.cvtColor(chart_img, cv2.COLOR_BGR2RGB)
 
@@ -103,7 +113,7 @@ def analyze_performance(image_path):
         return
     image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
 
-    grid_sizes = [16, 32, 64]
+    grid_sizes = [8, 16, 32, 64]
     times = []
 
     print("Running performance analysis...")
