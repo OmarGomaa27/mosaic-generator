@@ -10,7 +10,6 @@ from skimage.metrics import structural_similarity as ssim  # for SSIM
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 TILE_FOLDER = os.path.join(SCRIPT_DIR, "tiles")             # Folder with tiles
 GRID_DEFAULT = 16                                           # Default grid size
-PERF_IMAGE = os.path.join(SCRIPT_DIR, "images", "performance_test.jpg")  # Image for performance analysis
 
 # --- Load tiles once and convert to RGB ---
 tiles = []
@@ -32,7 +31,7 @@ def avg_color(img):
 
 tile_avgs = [avg_color(t) for t in tiles]
 
-# --- Mosaic generation function ---
+# --- Mosaic generation function (main) ---
 def generate_mosaic(image, grid_size=GRID_DEFAULT, show_grid=True):
     if image is None:
         return None, None, None, "No image", "No image", "0 sec", None
@@ -100,7 +99,7 @@ def generate_mosaic(image, grid_size=GRID_DEFAULT, show_grid=True):
 
     return main_rgb, grid_rgb, mosaic, f"MSE: {mse_val:.2f}", f"SSIM: {ssim_val:.4f}", f"{elapsed_time:.3f} sec", chart_path
 
-# Helper version without recursive charting
+# --- Helper version (no charting, avoids recursion) ---
 def generate_mosaic_nochart(image, grid_size=GRID_DEFAULT, show_grid=True):
     if image is None:
         return None, None, None, "No image", "No image", "0 sec", None
@@ -151,7 +150,7 @@ app = gr.Interface(
         gr.Image(label="Performance Chart")   # NEW OUTPUT
     ],
     title="Interactive Mosaic Generator",
-    description="Upload an image and see: original, grid overlay, mosaic built from tiles, performance metrics, and elapsed time!"
+    description="Upload an image and see: original, grid overlay, mosaic built from tiles, performance metrics, elapsed time, and performance chart!"
 )
 
 if __name__ == "__main__":
