@@ -1,213 +1,170 @@
-import os
-import io
-import time
 import cv2
 import numpy as np
 import gradio as gr
+import time
 import matplotlib
-matplotlib.use("Agg")  # headless (Hugging Face Spaces safe)
+matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from skimage.metrics import structural_similarity as ssim
 
-# ---------- Config ----------
-GRID_DEFAULT = 16
-TILE_FOLDER = "tiles"  # put your mini-images here (jpg/png)
+# -------------------------
+# Load or generate tiles
+# -------------------------
+def load_tiles(tile_size=32, num_tiles=6):
+    tiles = []
+    colors = [
+        (255, 0, 0), (0, 255, 0), (0, 0, 255),
+        (255, 255, 0), (255, 0, 255), (0, 255, 255)
+    ]
+    for c in colors[:num_tiles]:
+        tile = np.full((tile_size, tile_size, 3), c, dtype=np.uint8)
+        tiles.append(tile)
+    return tiles
 
-# ---------- Load tiles once ----------
-def _load_tiles(folder: str):
-    tiles_local = []
-    if os.path.exists(folder):
-        for name in sorted(os.listdir(folder)):
-            if name.lower().endswith((".jpg", ".jpeg", ".png")):
-                p = os.path.join(folder, name)
-                img = cv2.imread(p, cv2.IMREAD_COLOR)
-                if img is not None:
-                    img = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
-                    tiles_local.append(img)
-    return tiles_local
+TILE_SIZE = 32
+TILES = load_tiles(TILE_SIZE)
 
-TILES = _load_tiles(TILE_FOLDER)
-if not TILES:
-    # Fallback: create a tiny grayscale tile set so the app still runs.
-    # Replace these with real images in /tiles for best results.
-    TILES = [np.full((32, 32, 3), i, np.uint8) for i in range(0, 256, 16)]
-    print("⚠️ No tiles found in 'tiles/'. Using generated grayscale tiles as a fallback.")
+# -------------------------
+# Metrics
+# -------------------------
+def calculate_metrics(original, mosaic):
+    try:
+        mse_val = np.mean((original.astype("float") - mosaic.astype("float")) ** 2)
+        ssim_val = ssim(original, mosaic, channel_axis=2)
+        return mse_val, ssim_val
+    except Exception:
+        return None, None
 
-# ---------- Helpers ----------
-def avg_color(img: np.ndarray) -> np.ndarray:
-    # shape (..., H, W, 3) -> (3,)
-    return img.mean(axis=(0, 1))
-
-def fit_to_grid(image: np.ndarray, grid_size: int) -> np.ndarray:
-    h, w = image.shape[:2]
-    h2 = (h // grid_size) * grid_size
-    w2 = (w // grid_size) * grid_size
-    return cv2.resize(image, (w2, h2))
-
-def draw_grid_overlay(image: np.ndarray, grid: int) -> np.ndarray:
-    out = image.copy()
-    h, w = out.shape[:2]
-    for y in range(0, h, grid):
-        cv2.line(out, (0, y), (w, y), (0, 255, 0), 1)
-    for x in range(0, w, grid):
-        cv2.line(out, (x, 0), (x, h), (0, 255, 0), 1)
+# -------------------------
+# Loop-based mosaic
+# -------------------------
+def mosaic_loop(img, grid_size):
+    h, w, _ = img.shape
+    out = np.zeros_like(img)
+    for y in range(0, h, grid_size):
+        for x in range(0, w, grid_size):
+            block = img[y:y+grid_size, x:x+grid_size]
+            avg_color = block.mean(axis=(0, 1)).astype(int)
+            tile = min(TILES, key=lambda t: np.sum((t.mean(axis=(0, 1)) - avg_color) ** 2))
+            tile_resized = cv2.resize(tile, (grid_size, grid_size))
+            out[y:y+grid_size, x:x+grid_size] = tile_resized
     return out
 
-# ---------- Segmented (average-color) ----------
-def segmented_avg_color(image: np.ndarray, grid: int) -> np.ndarray:
-    h, w = image.shape[:2]
-    gh, gw = h // grid, w // grid
-    cells = image.reshape(gh, grid, gw, grid, 3).transpose(0, 2, 1, 3, 4)
-    cell_avgs = cells.mean(axis=(2, 3))  # (gh, gw, 3)
-    seg = np.repeat(np.repeat(cell_avgs, grid, axis=0), grid, axis=1).astype(np.uint8)
-    return seg
+# -------------------------
+# Vectorized mosaic
+# -------------------------
+def mosaic_vectorized(img, grid_size):
+    h, w, _ = img.shape
+    out = np.zeros_like(img)
 
-# ---------- Loop baseline (Python loops over cells, per-cell search over tiles) ----------
-def mosaic_loop(image: np.ndarray, grid: int, tiles_resized: np.ndarray, tile_avgs: np.ndarray) -> np.ndarray:
-    h, w = image.shape[:2]
-    mosaic = np.empty_like(image)
-    for y in range(0, h, grid):
-        for x in range(0, w, grid):
-            block = image[y:y+grid, x:x+grid]
-            bavg = block.mean(axis=(0,1))
-            # distances to every tile avg (vectorized over tiles, but loop per block)
-            d = np.linalg.norm(tile_avgs - bavg, axis=1)
-            best = int(np.argmin(d))
-            mosaic[y:y+grid, x:x+grid] = tiles_resized[best]
-    return mosaic
+    reshaped = img.reshape(h // grid_size, grid_size, w // grid_size, grid_size, 3)
+    block_means = reshaped.mean(axis=(1, 3))
 
-# ---------- Vectorized (broadcast all blocks vs all tiles at once) ----------
-def mosaic_vectorized(image: np.ndarray, grid: int, tiles_resized: np.ndarray, tile_avgs: np.ndarray) -> np.ndarray:
-    h, w = image.shape[:2]
-    gh, gw = h // grid, w // grid
+    tile_means = np.array([t.mean(axis=(0, 1)) for t in TILES])
 
-    # (gh, grid, gw, grid, 3) -> (gh, gw, grid, grid, 3)
-    cells = image.reshape(gh, grid, gw, grid, 3).transpose(0, 2, 1, 3, 4).astype(np.float32)
-    block_avgs = cells.mean(axis=(2, 3)).reshape(-1, 3)  # (N,3)
+    for by in range(block_means.shape[0]):
+        for bx in range(block_means.shape[1]):
+            avg_color = block_means[by, bx]
+            dists = np.sum((tile_means - avg_color) ** 2, axis=1)
+            idx = np.argmin(dists)
+            tile = cv2.resize(TILES[idx], (grid_size, grid_size))
+            y0, x0 = by * grid_size, bx * grid_size
+            out[y0:y0+grid_size, x0:x0+grid_size] = tile
+    return out
 
-    # Broadcasting: distances (N,T)
-    diff = block_avgs[:, None, :] - tile_avgs[None, :, :]
-    dists = np.sum(diff * diff, axis=2)
-    best_idx = np.argmin(dists, axis=1)  # (N,)
+# -------------------------
+# Grid overlay + Segmented image
+# -------------------------
+def draw_grid(img, grid_size):
+    grid_img = img.copy()
+    h, w, _ = img.shape
+    for x in range(0, w, grid_size):
+        cv2.line(grid_img, (x, 0), (x, h), (0, 0, 0), 1)
+    for y in range(0, h, grid_size):
+        cv2.line(grid_img, (0, y), (w, y), (0, 0, 0), 1)
+    return grid_img
 
-    # Pick tiles and reassemble
-    chosen = tiles_resized[best_idx]                      # (N, grid, grid, 3)
-    mosaic = chosen.reshape(gh, gw, grid, grid, 3).transpose(0, 2, 1, 3, 4).reshape(h, w, 3)
-    return mosaic.astype(np.uint8)
+def segmented_avg(img, grid_size):
+    h, w, _ = img.shape
+    out = np.zeros_like(img)
+    for y in range(0, h, grid_size):
+        for x in range(0, w, grid_size):
+            block = img[y:y+grid_size, x:x+grid_size]
+            avg_color = block.mean(axis=(0, 1)).astype(int)
+            out[y:y+grid_size, x:x+grid_size] = avg_color
+    return out
 
-# ---------- Step-6 cumulative chart store ----------
-performance_store = {"Loop": None, "Vectorized": None}  # value: (sizes, times)
+# -------------------------
+# Performance storage
+# -------------------------
+results = {"Loop": {}, "Vectorized": {}}
 
-def update_performance_chart(method: str, image: np.ndarray):
-    grid_sizes = [16, 32, 64]
-    times = []
-    # prepare tile set resized for each grid size at call time
-    for gs in grid_sizes:
-        img = fit_to_grid(image, gs)
-        tiles_r = np.stack([cv2.resize(t, (gs, gs))[:, :, :3] for t in TILES]).astype(np.uint8)
-        tile_avgs = tiles_r.mean(axis=(1,2))  # (T,3)
-
-        start = time.time()
-        if method == "Loop":
-            _ = mosaic_loop(img, gs, tiles_r, tile_avgs)
-        else:
-            _ = mosaic_vectorized(img, gs, tiles_r, tile_avgs)
-        times.append(time.time() - start)
-
-    performance_store[method] = (grid_sizes, times)
-
-    # Plot all available series
+def plot_performance():
     fig, ax = plt.subplots()
-    for m, series in performance_store.items():
-        if series is not None:
-            xs, ys = series
-            ax.plot(xs, ys, marker="o", label=m)
-    ax.set_title("Performance: Loop vs Vectorized")
+    for method, data in results.items():
+        if data:
+            sizes = sorted(data.keys())
+            times = [data[s] for s in sizes]
+            ax.plot(sizes, times, marker="o", label=method)
     ax.set_xlabel("Grid Size")
-    ax.set_ylabel("Time (sec)")
-    ax.grid(True)
+    ax.set_ylabel("Time (s)")
+    ax.set_title("Performance Comparison")
     ax.legend()
-    fig_path = "performance_chart.png"
-    fig.savefig(fig_path, bbox_inches="tight")
+    fig_path = "performance.png"
+    plt.savefig(fig_path)
     plt.close(fig)
     return fig_path
 
-# ---------- Gradio handler ----------
-def run(image, grid_size, method):
-    try:
-        if image is None:
-            return None, None, None, None, None, "No image", "No image", "0.000 sec"
+# -------------------------
+# Main pipeline
+# -------------------------
+def process(image, grid_size, method):
+    image = cv2.resize(image, (256, 256))
 
-        # Ensure np.uint8 RGB and fit to grid
-        if image.dtype != np.uint8:
-            image = image.astype(np.uint8)
-        img = fit_to_grid(image, grid_size)
-        h, w = img.shape[:2]
+    start = time.time()
+    if method == "Loop":
+        mosaic = mosaic_loop(image, grid_size)
+    else:
+        mosaic = mosaic_vectorized(image, grid_size)
+    elapsed = time.time() - start
 
-        # Precompute tiles for THIS grid size
-        tiles_resized = np.stack([cv2.resize(t, (grid_size, grid_size))[:, :, :3] for t in TILES]).astype(np.uint8)
-        tile_avgs = tiles_resized.mean(axis=(1, 2))  # (T,3)
+    results[method][grid_size] = elapsed
 
-        # Views
-        original = img
-        grid_view = draw_grid_overlay(img, grid_size)
-        segmented = segmented_avg_color(img, grid_size)
+    mse_val, ssim_val = calculate_metrics(image, mosaic)
+    metrics_text = f"MSE: {mse_val:.2f}, SSIM: {ssim_val:.4f}" if mse_val else "Metrics unavailable"
 
-        # Mosaic (selected method)
-        start = time.time()
-        if method == "Loop":
-            mosaic = mosaic_loop(img, grid_size, tiles_resized, tile_avgs)
-        else:
-            mosaic = mosaic_vectorized(img, grid_size, tiles_resized, tile_avgs)
-        elapsed = time.time() - start
+    grid_img = draw_grid(image, grid_size)
+    segmented_img = segmented_avg(image, grid_size)
+    perf_plot = plot_performance()
 
-        # Metrics (use color SSIM; skimage>=0.19 supports channel_axis)
-        mse_val = float(np.mean((original.astype(np.float32) - mosaic.astype(np.float32)) ** 2))
-        ssim_val = float(ssim(original, mosaic, channel_axis=2))
+    return image, grid_img, segmented_img, mosaic, metrics_text, perf_plot
 
-        # Step-6 chart (cumulative)
-        chart_path = update_performance_chart(method, image)
+# -------------------------
+# Gradio UI
+# -------------------------
+with gr.Blocks() as demo:
+    gr.Markdown("## Interactive Image Mosaic Generator")
 
-        return (
-            original,                # Original
-            grid_view,               # Grid Overlay
-            segmented,               # Segmented (Avg Color)
-            mosaic,                  # Final Mosaic (Tiles)
-            chart_path,              # Performance Chart
-            f"{mse_val:.2f}",
-            f"{ssim_val:.4f}",
-            f"{elapsed:.3f} sec",
-        )
-    except Exception as e:
-        # Return safe placeholders so UI doesn't break
-        err = f"Error: {e}"
-        print(err)
-        return None, None, None, None, None, err, err, err
+    with gr.Row():
+        with gr.Column():
+            inp = gr.Image(type="numpy", label="Upload Image")
+            grid_slider = gr.Slider(8, 64, value=32, step=8, label="Grid Size")
+            method_dd = gr.Dropdown(["Loop", "Vectorized"], value="Loop", label="Method")
+            run_btn = gr.Button("Generate Mosaic")
 
-# ---------- UI ----------
-app = gr.Interface(
-    fn=run,
-    inputs=[
-        gr.Image(type="numpy", label="Upload Image"),
-        gr.Slider(8, 64, step=8, value=GRID_DEFAULT, label="Grid Size"),
-        gr.Dropdown(["Vectorized", "Loop"], value="Vectorized", label="Method"),
-    ],
-    outputs=[
-        gr.Image(label="Original"),
-        gr.Image(label="Grid Overlay"),
-        gr.Image(label="Segmented (Avg Color)"),
-        gr.Image(label="Final Mosaic"),
-        gr.Image(label="Performance Chart"),
-        gr.Textbox(label="MSE"),
-        gr.Textbox(label="SSIM"),
-        gr.Textbox(label="Elapsed Time"),
-    ],
-    title="Interactive Image Mosaic Generator",
-    description=(
-        "Original → Grid Overlay → Segmented (Avg Color) → Final Mosaic (Tiles) → Performance Chart → Metrics.\n"
-        "Select a method and grid size; the chart accumulates the latest results for each method at 16/32/64."
-    ),
-)
+        with gr.Column():
+            orig_out = gr.Image(label="Original")
+            grid_out = gr.Image(label="Mosaic with Grid")
+            seg_out = gr.Image(label="Segmented (Avg Color)")
+            final_out = gr.Image(label="Final Mosaic")
+            metrics_out = gr.Label(label="Metrics")
+            perf_out = gr.Image(label="Performance Chart")
+
+    run_btn.click(
+        process,
+        inputs=[inp, grid_slider, method_dd],
+        outputs=[orig_out, grid_out, seg_out, final_out, metrics_out, perf_out]
+    )
 
 if __name__ == "__main__":
-    app.launch()
+    demo.launch()
