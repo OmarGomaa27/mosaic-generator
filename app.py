@@ -5,6 +5,7 @@ import gradio as gr
 import time
 import matplotlib.pyplot as plt
 from skimage.metrics import structural_similarity as ssim
+from sklearn.cluster import KMeans  # for color quantization
 
 # --- Paths and defaults ---
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -28,15 +29,29 @@ if not tiles:
 def avg_color(img):
     return img.mean(axis=(0, 1))
 
+def quantize_image(img, n_colors=0):
+    """Reduce colors in the image using KMeans quantization."""
+    if n_colors <= 0:
+        return img
+    h, w, c = img.shape
+    flat = img.reshape(-1, 3)
+    kmeans = KMeans(n_clusters=n_colors, n_init=5, random_state=42)
+    labels = kmeans.fit_predict(flat)
+    new_colors = kmeans.cluster_centers_.astype(np.uint8)
+    quantized = new_colors[labels].reshape(h, w, 3)
+    return quantized
+
 # Store global results for plotting
 results_history = {"Loop": {}, "Vectorized": {}}
 
 # --- Mosaic functions ---
-def generate_mosaic(image, grid_size=GRID_DEFAULT, method="Loop"):
+def generate_mosaic(image, grid_size=GRID_DEFAULT, method="Loop", n_colors=0):
     if image is None:
         return None, None, None, "No image", "No image", "0 sec", None
 
-    main_rgb = image.copy()
+    # Apply optional color quantization
+    main_rgb = quantize_image(image.copy(), n_colors)
+
     h, w, _ = main_rgb.shape
     h = (h // grid_size) * grid_size
     w = (w // grid_size) * grid_size
@@ -125,6 +140,7 @@ app = gr.Interface(
         gr.Image(type="numpy", label="Upload Image"),
         gr.Slider(8, 64, step=8, value=GRID_DEFAULT, label="Grid Size"),
         gr.Dropdown(["Loop", "Vectorized"], value="Loop", label="Method"),
+        gr.Slider(0, 32, step=8, value=0, label="Color Quantization (0 = off)"),
     ],
     outputs=[
         gr.Image(label="Original"),
@@ -137,7 +153,7 @@ app = gr.Interface(
         gr.Image(label="Performance Chart"),
     ],
     title="Interactive Mosaic Generator",
-    description="Upload an image, choose grid size and method, and compare Loop vs Vectorized performance over time."
+    description="Upload an image, choose grid size, method, and optional color quantization. Compare Loop vs Vectorized performance over time."
 )
 
 if __name__ == "__main__":
