@@ -151,4 +151,9 @@ app = gr.Interface(
         gr.Textbox(label="SSIM"),
         gr.Textbox(label="Elapsed Time")
     ],
-    title="Interactive Mos"
+    title="Interactive Mosaic Generator",
+    description="Upload an image → see original, segmented avg-color, final mosaic, performance metrics, and cumulative performance chart across methods."
+)
+
+if __name__ == "__main__":
+    app.launch()
