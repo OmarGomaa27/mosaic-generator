@@ -10,7 +10,6 @@ from skimage.metrics import structural_similarity as ssim
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 TILE_FOLDER = os.path.join(SCRIPT_DIR, "tiles")
 GRID_DEFAULT = 16
-PERF_IMAGE = os.path.join("images", "performance_test.jpg")
 
 # --- Load tiles once ---
 tiles = []
@@ -120,6 +119,7 @@ def run(image, grid_size, show_grid, method):
     else:
         orig, mosaic, elapsed = mosaic_vectorized(image, grid_size, show_grid)
 
+    # Metrics
     mse_val = np.mean((orig.astype(np.float32) - mosaic.astype(np.float32))**2)
     ssim_val = ssim(
         cv2.cvtColor(orig, cv2.COLOR_RGB2GRAY),
@@ -127,6 +127,7 @@ def run(image, grid_size, show_grid, method):
         data_range=255
     )
 
+    # Log runtime for the chosen method
     perf_data[method][grid_size] = elapsed
     chart = plot_performance()
 
