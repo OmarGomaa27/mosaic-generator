@@ -7,24 +7,22 @@ import matplotlib.pyplot as plt
 from skimage.metrics import structural_similarity as ssim
 from PIL import Image
 
-# --- Paths and defaults ---
-SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
-TILE_FOLDER = os.path.join(SCRIPT_DIR, "tiles")
 GRID_DEFAULT = 16
+TILE_FOLDER = "tiles"
 
-# --- Load tiles once ---
+# --- Load tiles ---
 tiles = []
-for file in sorted(os.listdir(TILE_FOLDER)):
-    if file.lower().endswith((".jpg", ".png")):
-        tile_path = os.path.join(TILE_FOLDER, file)
-        tile = cv2.imread(tile_path)
-        if tile is not None:
-            tile = cv2.resize(tile, (GRID_DEFAULT, GRID_DEFAULT))
-            tile = cv2.cvtColor(tile, cv2.COLOR_BGR2RGB)
-            tiles.append(tile)
+if os.path.exists(TILE_FOLDER):
+    for file in sorted(os.listdir(TILE_FOLDER)):
+        if file.lower().endswith((".jpg", ".png")):
+            tile = cv2.imread(os.path.join(TILE_FOLDER, file))
+            if tile is not None:
+                tile = cv2.resize(tile, (GRID_DEFAULT, GRID_DEFAULT))
+                tile = cv2.cvtColor(tile, cv2.COLOR_BGR2RGB)
+                tiles.append(tile)
 
 if not tiles:
-    raise FileNotFoundError("⚠️ No tiles found in 'tiles/' folder!")
+    print("⚠️ No tiles found! Place some .jpg or .png in the 'tiles' folder.")
 
 def avg_color(img):
     return img.mean(axis=(0, 1))
@@ -77,7 +75,9 @@ def segment_avg_color(main_rgb, grid_size):
 
 def generate_mosaic(image, grid_size=GRID_DEFAULT, method="Loop"):
     try:
-        # --- Handle PIL images ---
+        if not tiles:
+            return None, None, None, None, "Error: No tiles found", "Error", "Error"
+
         if isinstance(image, Image.Image):
             image = np.array(image.convert("RGB"))
         if image is None:
@@ -104,7 +104,7 @@ def generate_mosaic(image, grid_size=GRID_DEFAULT, method="Loop"):
             data_range=255
         )
 
-        # --- Update performance data ---
+        # Update performance data
         grid_sizes = [16, 32, 64]
         times = []
         for gs in grid_sizes:
@@ -116,7 +116,7 @@ def generate_mosaic(image, grid_size=GRID_DEFAULT, method="Loop"):
             times.append(time.time() - start)
         performance_data[method] = (grid_sizes, times)
 
-        # --- Plot chart ---
+        # Make chart
         plt.figure()
         for m, data in performance_data.items():
             if data is not None:
@@ -125,13 +125,14 @@ def generate_mosaic(image, grid_size=GRID_DEFAULT, method="Loop"):
         plt.ylabel("Processing Time (sec)")
         plt.title("Performance vs Grid Size")
         plt.legend()
-        chart_path = os.path.join(SCRIPT_DIR, "performance_chart.png")
+        chart_path = "performance_chart.png"
         plt.savefig(chart_path)
         plt.close()
 
         return main_rgb, segmented, mosaic, chart_path, f"MSE: {mse_val:.2f}", f"SSIM: {ssim_val:.4f}", f"{elapsed_time:.3f} sec"
 
     except Exception as e:
+        print("⚠️ ERROR in generate_mosaic:", str(e))
         return None, None, None, None, f"Error: {str(e)}", "Error", "Error"
 
 app = gr.Interface(
@@ -150,9 +151,4 @@ app = gr.Interface(
         gr.Textbox(label="SSIM"),
         gr.Textbox(label="Elapsed Time")
     ],
-    title="Interactive Mosaic Generator",
-    description="Upload an image → see original, segmented avg-color, final mosaic, performance metrics, and cumulative performance chart across methods."
-)
-
-if __name__ == "__main__":
-    app.launch()
+    title="Interactive Mos
