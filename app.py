@@ -150,7 +150,7 @@ app = gr.Interface(
         gr.Textbox(label="MSE"),
         gr.Textbox(label="SSIM"),
         gr.Textbox(label="Elapsed Time"),
-        gr.Image(label="Performance Chart"),
+        gr.Image(label="Performance Chart")
     ]
 
     title="Interactive Mosaic Generator",
