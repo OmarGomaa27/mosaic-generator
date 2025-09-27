@@ -131,7 +131,7 @@ def generate_mosaic(image, grid_size=GRID_DEFAULT, method="Loop", n_colors=0):
     plt.savefig(chart_path)
     plt.close()
 
-    return main_rgb, grid_rgb, segmented, mosaic, f"MSE: {mse_val:.2f}", f"SSIM: {ssim_val:.4f}", f"{elapsed_time:.3f} sec", chart_path
+    return main_rgb, segmented, grid_rgb, mosaic, f"MSE: {mse_val:.2f}", f"SSIM: {ssim_val:.4f}", f"{elapsed_time:.3f} sec", chart_path
 
 # --- Gradio Interface ---
 app = gr.Interface(
