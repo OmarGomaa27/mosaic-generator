@@ -155,7 +155,5 @@ app = gr.Interface(
     description="Upload an image, choose grid size and method, and compare Loop vs Vectorized performance over time."
 )
 
-)
-
 if __name__ == "__main__":
     app.launch()
