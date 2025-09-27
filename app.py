@@ -142,7 +142,7 @@ app = gr.Interface(
     gr.Dropdown(["Loop", "Vectorized"], value="Loop", label="Method"),
     gr.Slider(0, 32, step=1, value=0, label="Number of Colors (Quantization)"),
 ],
-),
+    ),
     outputs=[
         gr.Image(label="Original"),
         gr.Image(label="Segmented (Avg Color)"),
