@@ -150,12 +150,11 @@ app = gr.Interface(
         gr.Textbox(label="MSE"),
         gr.Textbox(label="SSIM"),
         gr.Textbox(label="Elapsed Time"),
-        gr.Image(label="Performance Chart"),
+        gr.Image(type="filepath", label="Performance Chart"),
     ],
     title="Interactive Mosaic Generator",
     description="Upload an image, choose grid size, quantization, and method. Compare Loop vs Vectorized performance over time."
 )
-
 
 if __name__ == "__main__":
     app.launch()
