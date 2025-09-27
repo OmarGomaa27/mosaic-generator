@@ -5,7 +5,7 @@ import gradio as gr
 import time
 import matplotlib.pyplot as plt
 from skimage.metrics import structural_similarity as ssim
-from sklearn.cluster import KMeans  # for color quantization
+from sklearn.cluster import KMeans  # color quantization
 
 # --- Paths and defaults ---
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -137,10 +137,12 @@ def generate_mosaic(image, grid_size=GRID_DEFAULT, method="Loop", n_colors=0):
 app = gr.Interface(
     fn=generate_mosaic,
     inputs=[
-        gr.Image(type="numpy", label="Upload Image"),
-        gr.Slider(8, 64, step=8, value=GRID_DEFAULT, label="Grid Size"),
-        gr.Dropdown(["Loop", "Vectorized"], value="Loop", label="Method"),
-    ],  # 👈 make sure this comma is here
+    gr.Image(type="numpy", label="Upload Image"),
+    gr.Slider(8, 64, step=8, value=GRID_DEFAULT, label="Grid Size"),
+    gr.Dropdown(["Loop", "Vectorized"], value="Loop", label="Method"),
+    gr.Slider(0, 32, step=1, value=0, label="Number of Colors (Quantization)"),
+],
+    ],
     outputs=[
         gr.Image(label="Original"),
         gr.Image(label="Segmented (Avg Color)"),
