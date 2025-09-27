@@ -47,8 +47,7 @@ results_history = {"Loop": {}, "Vectorized": {}}
 # --- Mosaic functions ---
 def generate_mosaic(image, grid_size=GRID_DEFAULT, method="Loop", n_colors=0):
     if image is None:
-        # return blanks if cleared
-        return None, None, None, None, "", "", "", None
+        return None, None, None, "No image", "No image", "0 sec", None
 
     # Apply optional color quantization
     main_rgb = quantize_image(image.copy(), n_colors)
@@ -151,10 +150,10 @@ app = gr.Interface(
         gr.Textbox(label="MSE"),
         gr.Textbox(label="SSIM"),
         gr.Textbox(label="Elapsed Time"),
-        gr.Image(label="Performance Chart"),
+        gr.Image(type="filepath", label="Performance Chart"),
     ],
     title="Interactive Mosaic Generator",
-    description="Upload an image, choose grid size and method, and compare Loop vs Vectorized performance over time."
+    description="Upload an image, choose grid size, quantization, and method. Compare Loop vs Vectorized performance over time."
 )
 
 if __name__ == "__main__":
