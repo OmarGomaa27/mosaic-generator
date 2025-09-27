@@ -144,14 +144,15 @@ app = gr.Interface(
     ],
     outputs=[
         gr.Image(label="Original"),
-        gr.Image(label="Mosaic with Grid"),
         gr.Image(label="Segmented (Avg Color)"),
+        gr.Image(label="Mosaic with Grid"),
         gr.Image(label="Final Mosaic"),
         gr.Textbox(label="MSE"),
         gr.Textbox(label="SSIM"),
         gr.Textbox(label="Elapsed Time"),
         gr.Image(label="Performance Chart"),
-    ],
+    ]
+
     title="Interactive Mosaic Generator",
     description="Upload an image, choose grid size, method, and optional color quantization. Compare Loop vs Vectorized performance over time."
 )
