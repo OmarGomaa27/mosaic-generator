@@ -140,8 +140,7 @@ app = gr.Interface(
         gr.Image(type="numpy", label="Upload Image"),
         gr.Slider(8, 64, step=8, value=GRID_DEFAULT, label="Grid Size"),
         gr.Dropdown(["Loop", "Vectorized"], value="Loop", label="Method"),
-        gr.Slider(0, 32, step=8, value=0, label="Color Quantization (0 = off)"),
-    ],
+    ],  # 👈 make sure this comma is here
     outputs=[
         gr.Image(label="Original"),
         gr.Image(label="Segmented (Avg Color)"),
@@ -150,11 +149,12 @@ app = gr.Interface(
         gr.Textbox(label="MSE"),
         gr.Textbox(label="SSIM"),
         gr.Textbox(label="Elapsed Time"),
-        gr.Image(label="Performance Chart")
-    ]
-
+        gr.Image(label="Performance Chart"),
+    ],
     title="Interactive Mosaic Generator",
-    description="Upload an image, choose grid size, method, and optional color quantization. Compare Loop vs Vectorized performance over time."
+    description="Upload an image, choose grid size and method, and compare Loop vs Vectorized performance over time."
+)
+
 )
 
 if __name__ == "__main__":
