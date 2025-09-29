@@ -5,7 +5,7 @@ import gradio as gr
 import time
 import matplotlib.pyplot as plt
 from skimage.metrics import structural_similarity as ssim
-from sklearn.cluster import KMeans  # color quantization
+from sklearn.cluster import KMeans 
 
 # --- Paths and defaults ---
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -140,7 +140,7 @@ app = gr.Interface(
         gr.Image(type="numpy", label="Upload Image"),
         gr.Slider(8, 64, step=8, value=GRID_DEFAULT, label="Grid Size"),
         gr.Dropdown(["Loop", "Vectorized"], value="Loop", label="Method"),
-        gr.Slider(0, 32, step=1, value=0, label="Number of Colors (Quantization)"),
+        gr.Slider(0, 32, step=1, value=0, label="Value of Color Quantization"),
     ],
     outputs=[
         gr.Image(label="Original"),
@@ -153,7 +153,7 @@ app = gr.Interface(
         gr.Image(type="filepath", label="Performance Chart"),
     ],
     title="Interactive Mosaic Generator",
-    description="Upload an image, choose grid size, quantization, and method. Compare Loop vs Vectorized performance over time."
+    description="Upload an image, choose grid size, quantization, and method, and compare Loop vs Vectorized performance over time."
 )
 
 if __name__ == "__main__":
